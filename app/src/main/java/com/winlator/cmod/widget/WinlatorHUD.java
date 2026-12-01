@@ -184,6 +184,12 @@ public class WinlatorHUD extends View {
     public void setPresentedFpsSource(java.util.function.Supplier<Float> source) {
         presentedFpsSource = source;
     }
+
+    private volatile java.util.function.Supplier<Float> frameGenCostSource = null;
+
+    public void setFrameGenCostSource(java.util.function.Supplier<Float> source) {
+        frameGenCostSource = source;
+    }
     private long lastFpsNs = 0;
     private float snapFps = 0;
 
@@ -729,7 +735,14 @@ public class WinlatorHUD extends View {
         java.util.function.Supplier<Float> src = presentedFpsSource;
         float shown = 0f;
         try { if (src != null) shown = src.get(); } catch (Throwable ignored) {}
-        if (shown > snapFps + 1.5f) value = String.format(Locale.US, "%.0f (%.0f)", shown, snapFps);
+        if (shown > snapFps + 1.5f) {
+            value = String.format(Locale.US, "%.0f (%.0f)", shown, snapFps);
+            // GPU cost of each generated frame: what the quality / flow scale options trade.
+            java.util.function.Supplier<Float> cost = frameGenCostSource;
+            float ms = -1f;
+            try { if (cost != null) ms = cost.get(); } catch (Throwable ignored) {}
+            if (ms > 0f) value += String.format(Locale.US, " FG %.1fms", ms);
+        }
         if (!value.equals(strFps)) {
             strFps = value;
             wDynFps = pVal.measureText(strFps);

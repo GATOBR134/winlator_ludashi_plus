@@ -146,6 +146,12 @@ public class VulkanXServerView extends XServerRendererView implements SurfaceHol
                                                    int multiplier, float flowScale, float refreshHz);
     private native void nativeSetWinFgTuning(long handle, int model, int perfPreset);
     private native float nativeGetPresentedFps(long handle);
+    private native float nativeGetFrameGenCostMs(long handle);
+
+    /** GPU ms the frame gen chain spends per generated frame, or -1. */
+    public float getFrameGenCostMs() {
+        synchronized (lock) { return nativeHandle != 0 ? nativeGetFrameGenCostMs(nativeHandle) : -1f; }
+    }
     private native void nativeSetFrameGenQuality(long handle, int preset, boolean fullRes);
 
     public void setFrameGenQuality(int preset, boolean fullRes) {
@@ -811,6 +817,7 @@ public class VulkanXServerView extends XServerRendererView implements SurfaceHol
         if (fr instanceof WinlatorHUD) {
             hudRef = (WinlatorHUD) fr;
             hudRef.setPresentedFpsSource(this::getPresentedFps);
+            hudRef.setFrameGenCostSource(this::getFrameGenCostMs);
         }
         else if (fr instanceof FrameRating) classicHudRef = (FrameRating) fr;
     }

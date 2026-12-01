@@ -79,6 +79,8 @@ public class XConnectorEpoll implements Runnable {
 
     @Override
     public void run() {
+        try { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_DISPLAY); }
+        catch (Throwable ignored) {}
         while (running && doEpollIndefinitely(epollFd, serverFd, !multithreadedClients));
         shutdown();
     }
@@ -90,6 +92,10 @@ public class XConnectorEpoll implements Runnable {
         if (multithreadedClients) {
             client.shutdownFd = createEventFd();
             client.pollThread = new Thread(() -> {
+                // Gato626: X requests (Present, input) feed the compositor; keep them
+                // ahead of background work when the CPU is saturated.
+                try { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_DISPLAY); }
+                catch (Throwable ignored) {}
                 connectionHandler.handleNewConnection(client);
                 while (client.connected && waitForSocketRead(client.clientSocket.fd, client.shutdownFd));
             });

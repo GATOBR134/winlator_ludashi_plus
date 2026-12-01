@@ -23,6 +23,17 @@ Java_com_winlator_cmod_widget_VulkanXServerView_nativeSetFrameGenQuality(
     if (ctx) ctx->setFrameGenQuality((int)preset, fullRes == JNI_TRUE);
 }
 
+// GPU time of the frame gen chain per generated frame (ms), -1 if unknown.
+extern "C" JNIEXPORT jfloat JNICALL
+Java_com_winlator_cmod_widget_VulkanXServerView_nativeGetFrameGenCostMs(
+    JNIEnv*, jobject, jlong handle) {
+    auto* ctx = reinterpret_cast<VulkanRendererContext*>(handle);
+    if (!ctx || !ctx->fgArmed_.load(std::memory_order_relaxed)) return -1.0f;
+    float out[6];
+    ctx->frameGenStats(out);
+    return (jfloat)out[5];
+}
+
 // Frames per second that actually reach the panel, generated ones included.
 // 0 when frame generation is not armed (the HUD then shows the game's own rate).
 extern "C" JNIEXPORT jfloat JNICALL

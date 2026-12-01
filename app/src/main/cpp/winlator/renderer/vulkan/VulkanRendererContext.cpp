@@ -10,6 +10,8 @@
 #include <cmath>
 #include <algorithm>
 #include <inttypes.h>
+#include <sys/resource.h>
+#include <unistd.h>
 #include <dlfcn.h>
 #include "window_vert.h"
 #include "window_frag.h"
@@ -1123,6 +1125,11 @@ void VulkanRendererContext::recordCmdBuf(VkCommandBuffer cb, uint32_t imgIdx,
 }
 
 void VulkanRendererContext::renderLoop() {
+    // Gato626: the compositor must hit every vblank even when Wine/box64 saturate the
+    // CPU, or frames (and generated frames) slip a refresh. Same level as Android's
+    // own display threads (THREAD_PRIORITY_URGENT_DISPLAY = -8); ignored if refused.
+    if (setpriority(PRIO_PROCESS, (id_t)gettid(), -8) != 0)
+        RLOG_E("renderLoop: could not raise thread priority");
     while (isRunning) {
         { std::unique_lock<std::mutex> lk(dirtyMutex);
           dirtyCV.wait(lk,[this]{
