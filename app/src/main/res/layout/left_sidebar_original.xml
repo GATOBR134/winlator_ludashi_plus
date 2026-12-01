@@ -601,6 +601,13 @@
                         android:max="75"
                         android:progress="55" />
                     <Switch
+                        android:id="@+id/SWFrameGenLockBase"
+                        android:layout_width="match_parent"
+                        android:layout_height="48dp"
+                        android:text="Travar FPS base na metade do fixo (mais liso)"
+                        android:textColor="#FFFFFF"
+                        android:textSize="13sp" />
+                    <Switch
                         android:id="@+id/SWFrameGenFullRes"
                         android:layout_width="match_parent"
                         android:layout_height="48dp"

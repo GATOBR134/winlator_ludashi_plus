@@ -457,9 +457,15 @@ public class XServerDisplayActivity extends AppCompatActivity {
             params.preferredRefreshRate = target;
             getWindow().setAttributes(params);
         }
+        // "Travar FPS base": with a fixed rate and no manual limit, hold the game at half
+        // the target (60 -> 30) so every real frame gets exactly one generated frame.
+        // A manual limit always wins.
+        int effectiveLimit = requestedFpsLimit;
+        if (effectiveLimit <= 0 && fixedFps > 0 && "1".equals(sessionExtra("fgLockBase", "1")))
+            effectiveLimit = Math.max(10, fixedFps / 2);
         float paced = frameGenerationActive()
-                ? FrameGenDisplayFit.pacedFps(requestedFpsLimit, activeFrameGenMultiplier, target)
-                : requestedFpsLimit;
+                ? FrameGenDisplayFit.pacedFps(effectiveLimit, activeFrameGenMultiplier, target)
+                : effectiveLimit;
         if (xServerView != null) xServerView.setFpsLimit(paced);
         if (xServerView instanceof VulkanXServerView)
             ((VulkanXServerView)xServerView).setFrameGenRefreshRate(target);
@@ -2548,6 +2554,14 @@ public class XServerDisplayActivity extends AppCompatActivity {
                     if (vk != null) vk.setFrameGenQuality(position, fullRes != null && fullRes.isChecked());
                 }
                 @Override public void onNothingSelected(AdapterView<?> p) {}
+            });
+        }
+        Switch lockBase = findViewById(R.id.SWFrameGenLockBase);
+        if (lockBase != null) {
+            lockBase.setChecked("1".equals(sessionExtra("fgLockBase", "1")));
+            lockBase.setOnCheckedChangeListener((b, checked) -> {
+                saveSessionExtra("fgLockBase", checked ? "1" : "0");
+                applyFpsLimit(requestedFpsLimit);
             });
         }
         if (fullRes != null) {
