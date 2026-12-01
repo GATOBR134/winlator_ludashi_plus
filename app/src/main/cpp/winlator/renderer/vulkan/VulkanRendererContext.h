@@ -6,6 +6,7 @@
 #include "lsfg/lsfg_probe.h"
 namespace lsfg { class Engine; }
 namespace winfg { class Engine; }
+namespace wfg { class Engine; }
 #include <cstddef>
 #include <vulkan/vulkan_android.h>
 
@@ -450,11 +451,17 @@ public:
     FrameGenPlan fgPlan_{};
     std::unique_ptr<lsfg::Engine> lsfgEngine_;
     std::unique_ptr<winfg::Engine> winfgEngine_;
+    std::unique_ptr<wfg::Engine>   wfgEngine_;   // Gato626: WFG (WinNative, MIT)
     uint64_t    fgSourceFrames_ = 0;
     std::string lsfgCachePath_;
     bool        lsfgEngineTried_ = false;
     bool        winfgEngineTried_ = false;
-    std::atomic<int> fgEngineKind_{0};     // 0 = LSFG, 1 = Win-FG
+    bool        wfgEngineTried_ = false;
+    // WFG target output rate; 0 = the display refresh rate.
+    std::atomic<int> fgWfgTarget_{0};
+    // LSFG target output rate (WinNative-style fixed rate); 0 = plain multiplier.
+    std::atomic<int> fgLsfgTarget_{0};
+    std::atomic<int> fgEngineKind_{0};     // 0 = LSFG, 1 = Win-FG, 2 = WFG
     std::atomic<int> fgModel_{3};
     std::atomic<int> fgPerfPreset_{2};
 
@@ -480,6 +487,7 @@ public:
 
     bool ensureLsfgEngine();
     bool ensureWinFgEngine();
+    bool ensureWfgEngine();
     bool fgCapsOk() const;
     // One command buffer per pending present: slot 0 carries the composite,
     // the chain's shared passes and generated frame 0; each later generated

@@ -16,6 +16,16 @@ Java_com_winlator_cmod_widget_VulkanXServerView_nativeSetWinFgTuning(
     if (ctx) ctx->setWinFgTuning((int)model, (int)perfPreset);
 }
 
+// Frames per second that actually reach the panel, generated ones included.
+// 0 when frame generation is not armed (the HUD then shows the game's own rate).
+extern "C" JNIEXPORT jfloat JNICALL
+Java_com_winlator_cmod_widget_VulkanXServerView_nativeGetPresentedFps(
+    JNIEnv*, jobject, jlong handle) {
+    auto* ctx = reinterpret_cast<VulkanRendererContext*>(handle);
+    if (!ctx || !ctx->fgArmed_.load(std::memory_order_relaxed)) return 0.0f;
+    return (jfloat)ctx->fgPresentedRate_;
+}
+
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_winlator_cmod_widget_VulkanXServerView_nativeConfigureFrameGen(
     JNIEnv* env, jobject, jlong handle, jint engineKind, jstring cachePath, jint multiplier,
@@ -30,13 +40,21 @@ Java_com_winlator_cmod_widget_VulkanXServerView_nativeConfigureFrameGen(
     std::string unsupported;
     {
         std::unique_lock<std::shared_mutex> frameLock(ctx->frameMutex);
-        if (!ctx->fgCapsOk()) unsupported = engineKind == 1
+        if (!ctx->fgCapsOk()) unsupported = engineKind != 0
             ? "The compositor format does not support storage images"
             : ctx->lsfgCaps_.reason;
     }
     if (!unsupported.empty()) {
         ctx->setFrameGenArmed(false, 0);
         return env->NewStringUTF(unsupported.c_str());
+    }
+    if (engineKind == 2) {
+        // WFG: the Java side passes the target output rate in flowScale
+        // (0 = display rate). WFG has no flow-scale setting of its own.
+        ctx->fgWfgTarget_.store(std::clamp((int)flowScale, 0, 240), std::memory_order_relaxed);
+        ctx->setFrameGenTuning(1.0f, refreshHz);
+        ctx->setFrameGenArmed(true, 4);
+        return nullptr;
     }
     if (engineKind != 1) {
         if (!cachePath) return env->NewStringUTF("Shader cache is unavailable");
@@ -45,8 +63,16 @@ Java_com_winlator_cmod_widget_VulkanXServerView_nativeConfigureFrameGen(
         ctx->setLsfgCachePath(path);
         env->ReleaseStringUTFChars(cachePath, path);
     }
+    // LSFG with a fixed output rate: the Java side sends 100 + target fps.
+    int lsfgMultiplier = (int)multiplier;
+    int lsfgTarget = 0;
+    if (lsfgMultiplier >= 100) {
+        lsfgTarget = std::clamp(lsfgMultiplier - 100, 0, 240);
+        lsfgMultiplier = 4;
+    }
+    ctx->fgLsfgTarget_.store(lsfgTarget, std::memory_order_relaxed);
     ctx->setFrameGenTuning(flowScale, refreshHz);
-    ctx->setFrameGenArmed(true, std::clamp((int)multiplier, 2, 4));
+    ctx->setFrameGenArmed(true, std::clamp(lsfgMultiplier, 2, 4));
     return nullptr;
 }
 

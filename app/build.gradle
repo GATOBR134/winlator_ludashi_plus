@@ -143,7 +143,8 @@ android {
 
     signingConfigs {
         ludashi {
-            storeFile rootProject.file("Untitled.jks")
+            // Gato626 fork: CI signs with ci/gato-debug.keystore (WINLATOR_STORE_FILE).
+            storeFile rootProject.file(providers.environmentVariable("WINLATOR_STORE_FILE").getOrElse("Untitled.jks"))
             storePassword signingStorePassword.orNull
             keyAlias signingKeyAlias
             keyPassword signingKeyPassword.orNull

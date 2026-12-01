@@ -177,8 +177,17 @@ include_directories(
         ${VULKAN_RENDERER_DIR}
 )
 
+# --- WFG (WinNative/Winlator Frame Generator, qwertypower / DEVAR Entertainment LLC, MIT) ---
+# vkr_dis.c, vkr_dis.h, shaders/ and LICENSE.wfg copied unmodified from WinNative 72d145bc
+# via Bannerlator; wfg_engine.{h,cpp} and vk_dispatch.h from Bannerlator. Port by Gato626.
+set(WFG_UPSTREAM "WinNative 72d145bc")
+add_library(wfg STATIC winlator/renderer/vulkan/wfg/vkr_dis.c)
+target_include_directories(wfg PRIVATE winlator/renderer/vulkan/wfg winlator/renderer/vulkan/wfg/gen)
+target_compile_options(wfg PRIVATE -fvisibility=hidden)
+
 add_library(vulkan_renderer SHARED
         winlator/renderer/vulkan/vulkan_jni.cpp
+        winlator/renderer/vulkan/wfg/wfg_engine.cpp
         winlator/renderer/vulkan/VulkanRendererLsfg.cpp
         winlator/renderer/vulkan/lsfg/lsfg_alpha.cpp
         winlator/renderer/vulkan/lsfg/lsfg_beta.cpp
@@ -238,6 +247,7 @@ string(SUBSTRING "${WINFG_CHAIN_HASH_FULL}" 0 12 WINFG_CHAIN_HASH)
 target_compile_definitions(vulkan_renderer PRIVATE
         WINFG_UPSTREAM="${WINFG_UPSTREAM}"
         WINFG_CHAIN_HASH="${WINFG_CHAIN_HASH}"
+        WFG_UPSTREAM="${WFG_UPSTREAM}"
 )
 
 target_compile_options(vulkan_renderer PRIVATE
@@ -245,6 +255,7 @@ target_compile_options(vulkan_renderer PRIVATE
 )
 
 target_link_libraries(vulkan_renderer
+        wfg
         dxbc
         log
         android

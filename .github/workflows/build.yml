@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - 4.1
+      - wfg
 permissions:
   contents: write
 
@@ -48,6 +49,11 @@ jobs:
         run: chmod +x gradlew
 
       - name: Build with Gradle
+        env:
+          WINLATOR_STORE_FILE: ci/gato-debug.keystore
+          WINLATOR_STORE_PASSWORD: android
+          WINLATOR_KEY_ALIAS: androiddebugkey
+          WINLATOR_KEY_PASSWORD: android
         run: ./gradlew assembleRelease
 
       - name: Upload APK Artifact
@@ -56,3 +62,19 @@ jobs:
           name: Bionic-Build-${{ github.run_number }}
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
+
+      - name: Rename APK
+        run: |
+          APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
+          cp "$APK" "Ludashi-Plus-4.1-WFG-build${{ github.run_number }}.apk"
+
+      - name: Publish release (direct download link)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: wfg-build-${{ github.run_number }}
+          name: Ludashi Plus 4.1 + WFG (build ${{ github.run_number }})
+          body: |
+            Ludashi Plus 4.1 + WFG / LSFG com FPS fixo. Made by Gato626.
+            Commit: ${{ github.sha }}
+          files: Ludashi-Plus-4.1-WFG-build${{ github.run_number }}.apk
+          prerelease: true

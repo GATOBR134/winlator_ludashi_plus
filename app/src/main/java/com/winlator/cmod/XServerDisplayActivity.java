@@ -423,6 +423,13 @@ public class XServerDisplayActivity extends AppCompatActivity {
             float picked = FrameGenDisplayFit.pickRefreshRate(supportedRefreshRatesPrecise(), wanted);
             if (picked > 0f) target = picked;
         }
+        // Fixed-rate frame gen: run the panel at the target rate so every source frame
+        // and its generated frames land on evenly spaced vblanks.
+        int fixedFps = frameGenerationActive() ? FrameGenManager.targetFps(activeFrameGenBackend) : 0;
+        if (fixedFps > 0) {
+            float picked = FrameGenDisplayFit.pickRefreshRate(supportedRefreshRatesPrecise(), fixedFps);
+            if (picked > 0f) target = picked;
+        }
         android.view.WindowManager.LayoutParams params = getWindow().getAttributes();
         if (Math.abs(params.preferredRefreshRate - target) > 0.01f) {
             params.preferredRefreshRate = target;
@@ -2429,16 +2436,27 @@ public class XServerDisplayActivity extends AppCompatActivity {
     private void setupSidebarFrameGeneration(Spinner spinner, View panel) {
         if (panel != null) panel.setVisibility(View.VISIBLE);
         if (spinner == null) return;
-        String[] labels = {"Off", "Win-FG Native", "LSFG Native 2x", "LSFG Native 3x", "LSFG Native 4x"};
+        String[] baseLabels = {"Off", "Win-FG Native", "LSFG Native 2x", "LSFG Native 3x", "LSFG Native 4x"};
+        String[] labels = java.util.Arrays.copyOf(baseLabels,
+                baseLabels.length + FrameGenManager.FIXED_RATE_LABELS.length);
+        System.arraycopy(FrameGenManager.FIXED_RATE_LABELS, 0, labels, baseLabels.length,
+                FrameGenManager.FIXED_RATE_LABELS.length);
+        final int fixedBase = baseLabels.length;
         ArrayAdapter<String> adapter = createSidebarSpinnerAdapter(labels);
         adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         spinner.setAdapter(adapter);
         int initial = activeFrameGenMultiplier < 2 ? 0
                 : FrameGenManager.BACKEND_WIN_FG_NATIVE.equals(activeFrameGenBackend) ? 1
                 : Math.min(4, activeFrameGenMultiplier);
+        int fixedIndex = FrameGenManager.fixedRateIndex(activeFrameGenBackend);
+        if (activeFrameGenMultiplier >= 2 && fixedIndex >= 0) initial = fixedBase + fixedIndex;
         spinner.setSelection(initial, false);
         spinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                if (position >= fixedBase) {
+                    setActiveFrameGeneration(FrameGenManager.fixedRateBackend(position - fixedBase), 4);
+                    return;
+                }
                 String backend = position == 1 ? FrameGenManager.BACKEND_WIN_FG_NATIVE
                         : FrameGenManager.BACKEND_LSFG_NATIVE;
                 int multiplier = position == 0 ? 0 : position == 1 ? 2 : position;

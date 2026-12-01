@@ -177,6 +177,13 @@ public class WinlatorHUD extends View {
             };
 
     private final AtomicInteger frameAccum = new AtomicInteger(0);
+    // Frame gen: rate that reaches the panel (generated frames included). The HUD
+    // then shows "shown (base)", e.g. "60 (30)".
+    private volatile java.util.function.Supplier<Float> presentedFpsSource = null;
+
+    public void setPresentedFpsSource(java.util.function.Supplier<Float> source) {
+        presentedFpsSource = source;
+    }
     private long lastFpsNs = 0;
     private float snapFps = 0;
 
@@ -719,6 +726,10 @@ public class WinlatorHUD extends View {
         lastFpsNs = now;
 
         String value = String.format(Locale.US, "%.0f", snapFps);
+        java.util.function.Supplier<Float> src = presentedFpsSource;
+        float shown = 0f;
+        try { if (src != null) shown = src.get(); } catch (Throwable ignored) {}
+        if (shown > snapFps + 1.5f) value = String.format(Locale.US, "%.0f (%.0f)", shown, snapFps);
         if (!value.equals(strFps)) {
             strFps = value;
             wDynFps = pVal.measureText(strFps);

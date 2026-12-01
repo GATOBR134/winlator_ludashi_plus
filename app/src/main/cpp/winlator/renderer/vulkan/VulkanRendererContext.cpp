@@ -2,6 +2,7 @@
 #pragma GCC diagnostic ignored "-Wmissing-field-initializers"
 #include "VulkanRendererContext.h"
 #include "winfg/winfg_engine.h"
+#include "wfg/wfg_engine.h"
 #include "lsfg/lsfg_engine.h"
 #include <stdexcept>
 #include <cstdlib>
@@ -694,8 +695,10 @@ void VulkanRendererContext::cleanupSwapchain() {
     vk_.DeviceWaitIdle(device);
     lsfgEngine_.reset();
     winfgEngine_.reset();
+    wfgEngine_.reset();
     lsfgEngineTried_ = false;
     winfgEngineTried_ = false;
+    wfgEngineTried_ = false;
     compositeArmed = false;
     destroyCompositeTargets();
     destroyFgQueryPool();
@@ -1201,7 +1204,23 @@ void VulkanRendererContext::renderFrame() {
     const uint32_t capacity = (uint32_t)std::min<size_t>(
         std::min(kMaxPresentsPerFrame - 1, fgSwapchainCapacity_),
         compositeTargets.empty() ? 0 : compositeTargets.size() - 1);
-    if (fgEngineKind_.load(std::memory_order_relaxed) == 1) {
+    if (fgEngineKind_.load(std::memory_order_relaxed) == 2) {
+        // WFG paces itself: it measures the game's real rate and generates as
+        // many frames as reach the target (or the display rate), capped by the
+        // swapchain capacity. Flow at 180 px on the short side (WinNative "Fast").
+        if (compositeActive() && ensureWfgEngine()) {
+            if (fgConfigDirty_.exchange(false, std::memory_order_relaxed)) {
+                const float hz = fgRefreshHz_.load(std::memory_order_relaxed);
+                const int target = fgWfgTarget_.load(std::memory_order_relaxed);
+                wfgEngine_->configure(wfg::kMinSideFast, target > 0 ? (uint32_t)target : 0u,
+                                      hz > 1.0f ? hz : 60.0f);
+                RLOG("wfg-native: target %d fps, display %.1f Hz", target, hz);
+            }
+            if (wfgEngine_->prepare(compositeW, compositeH, swapchainFmt)) {
+                fgPlan_.generations = wfgEngine_->plan(capacity, ++fgSourceFrames_);
+            }
+        }
+    } else if (fgEngineKind_.load(std::memory_order_relaxed) == 1) {
         if (compositeActive() && ensureWinFgEngine()) {
             if (fgConfigDirty_.exchange(false, std::memory_order_relaxed)) {
                 winfgEngine_->configure(
@@ -1218,7 +1237,8 @@ void VulkanRendererContext::renderFrame() {
     } else if (compositeActive() && ensureLsfgEngine()) {
         if (fgConfigDirty_.exchange(false, std::memory_order_relaxed)) {
             lsfgEngine_->configure(
-                (uint32_t)std::max(fgMultiplier_.load(std::memory_order_relaxed), 2), 0,
+                (uint32_t)std::max(fgMultiplier_.load(std::memory_order_relaxed), 2),
+                (uint32_t)std::max(fgLsfgTarget_.load(std::memory_order_relaxed), 0),
                 fgFlowScale_.load(std::memory_order_relaxed),
                 fgRefreshHz_.load(std::memory_order_relaxed));
         }

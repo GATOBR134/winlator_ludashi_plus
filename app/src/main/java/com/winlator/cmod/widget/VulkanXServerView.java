@@ -142,6 +142,12 @@ public class VulkanXServerView extends XServerRendererView implements SurfaceHol
     private native String nativeConfigureFrameGen(long handle, int engineKind, String cachePath,
                                                    int multiplier, float flowScale, float refreshHz);
     private native void nativeSetWinFgTuning(long handle, int model, int perfPreset);
+    private native float nativeGetPresentedFps(long handle);
+
+    /** Panel FPS with generated frames, or 0 when frame gen is off. */
+    public float getPresentedFps() {
+        synchronized (lock) { return nativeHandle != 0 ? nativeGetPresentedFps(nativeHandle) : 0f; }
+    }
 
     private native void nativeDumpRendererInfo(long handle);
     private native void nativeSetFilterMode(long handle, int mode);
@@ -692,6 +698,20 @@ public class VulkanXServerView extends XServerRendererView implements SurfaceHol
 
     // Runs on an existing worker, under lock; cache translation never blocks the UI.
     private void applyFrameGenNative() {
+        if (FrameGenManager.isWfg(pendingFrameGenBackend)) {
+            // WFG: no DLL, no cache. The target rate travels in the flowScale slot.
+            float hz = pendingFrameGenRefreshHz > 0f ? pendingFrameGenRefreshHz
+                    : getDisplay() != null ? getDisplay().getRefreshRate() : 0f;
+            String err = nativeConfigureFrameGen(nativeHandle, 2, null, pendingLsfgMultiplier,
+                    (float) FrameGenManager.targetFps(pendingFrameGenBackend), hz);
+            frameGenError = err == null ? "" : "WFG can't run: " + err;
+            if (err != null) {
+                final String message = frameGenError;
+                post(() -> Toast.makeText(getContext(), message, Toast.LENGTH_LONG).show());
+            }
+            post(() -> { if (frameGenStatusListener != null) frameGenStatusListener.run(); });
+            return;
+        }
         boolean winFg = FrameGenManager.BACKEND_WIN_FG_NATIVE.equals(pendingFrameGenBackend);
         int multiplier = pendingLsfgMultiplier;
         String error = null;
@@ -707,6 +727,10 @@ public class VulkanXServerView extends XServerRendererView implements SurfaceHol
         float refreshHz = pendingFrameGenRefreshHz > 0f ? pendingFrameGenRefreshHz
                 : getDisplay() != null ? getDisplay().getRefreshRate() : 0f;
         if (winFg) nativeSetWinFgTuning(nativeHandle, 3, 2);
+        // LSFG with a fixed output rate: the native side reads 100 + target fps.
+        int lsfgTarget = FrameGenManager.isLsfgTarget(pendingFrameGenBackend)
+                ? FrameGenManager.targetFps(pendingFrameGenBackend) : 0;
+        if (multiplier >= 2 && lsfgTarget > 0) multiplier = 100 + lsfgTarget;
         String nativeError = nativeConfigureFrameGen(nativeHandle, winFg ? 1 : 0, cachePath,
                 multiplier, pendingLsfgFlowScale, refreshHz);
         if (error == null) error = nativeError;
@@ -766,7 +790,10 @@ public class VulkanXServerView extends XServerRendererView implements SurfaceHol
 
     public void setFpsWindowId(int id) { fpsWindowId = id; }
     public void setFrameRating(Object fr) {
-        if (fr instanceof WinlatorHUD) hudRef = (WinlatorHUD) fr;
+        if (fr instanceof WinlatorHUD) {
+            hudRef = (WinlatorHUD) fr;
+            hudRef.setPresentedFpsSource(this::getPresentedFps);
+        }
         else if (fr instanceof FrameRating) classicHudRef = (FrameRating) fr;
     }
     public float getFpsLimit() {
