@@ -23,6 +23,7 @@ add_library(winlator SHARED
         winlator/xconnector_epoll.c
         winlator/alsa_client.c
         winlator/vulkan.c
+        winlator/rambooster.cpp
 
         winlator/renderer/egl.cpp
         winlator/renderer/renderer_jni.cpp

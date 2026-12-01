@@ -559,6 +559,54 @@
                         android:layout_height="42dp"
                         android:layout_marginTop="8dp"
                         android:background="@drawable/sidebar_spinner" />
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:text="Qualidade (WFG / Win-FG)"
+                        android:textColor="#B8C4CE"
+                        android:textSize="12sp" />
+                    <Spinner
+                        android:id="@+id/SPFrameGenQuality"
+                        android:layout_width="match_parent"
+                        android:layout_height="42dp"
+                        android:layout_marginTop="4dp"
+                        android:background="@drawable/sidebar_spinner" />
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="Flow scale (LSFG)"
+                            android:textColor="#B8C4CE"
+                            android:textSize="12sp" />
+                        <TextView
+                            android:id="@+id/TVFrameGenFlowValue"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="80%"
+                            android:textColor="#FFFFFF"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+                    <SeekBar
+                        android:id="@+id/SBFrameGenFlow"
+                        android:layout_width="match_parent"
+                        android:layout_height="36dp"
+                        android:max="75"
+                        android:progress="55" />
+                    <Switch
+                        android:id="@+id/SWFrameGenFullRes"
+                        android:layout_width="match_parent"
+                        android:layout_height="48dp"
+                        android:text="Gerar na resolução da tela (mais nítido, mais pesado)"
+                        android:textColor="#FFFFFF"
+                        android:textSize="13sp" />
                     <Switch
                         android:id="@+id/SWFrameGenAuto"
                         android:layout_width="match_parent"
@@ -598,6 +646,36 @@
                             android:textSize="12sp"
                             android:visibility="gone" />
                     </LinearLayout>
+                </LinearLayout>
+                <LinearLayout
+                    android:id="@+id/LLRamCleaner"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:orientation="vertical"
+                    android:background="@drawable/sidebar_card"
+                    android:padding="12dp">
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Limpeza de RAM automática"
+                        android:textColor="#FFFFFF"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+                    <Spinner
+                        android:id="@+id/SPRamCleaner"
+                        android:layout_width="match_parent"
+                        android:layout_height="42dp"
+                        android:layout_marginTop="8dp"
+                        android:background="@drawable/sidebar_spinner" />
+                    <TextView
+                        android:id="@+id/TVRamCleanerStatus"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:text="Limpa apps em segundo plano quando a RAM passa do limite."
+                        android:textColor="#B8C4CE"
+                        android:textSize="12sp" />
                 </LinearLayout>
                 <LinearLayout
                     android:id="@+id/BTSaveGraphicsPreset"

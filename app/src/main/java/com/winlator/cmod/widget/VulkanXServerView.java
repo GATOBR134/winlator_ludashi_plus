@@ -72,6 +72,9 @@ public class VulkanXServerView extends XServerRendererView implements SurfaceHol
     private float   pendingSharpness      = 0.5f;
     private int pendingLsfgMultiplier = 0;
     private float pendingLsfgFlowScale = 0.80f;
+    // Gato626: 0 = quality, 1 = balanced, 2 = performance; full-res = panel-sized generation.
+    private volatile int pendingFgQuality = 1;
+    private volatile boolean pendingFgFullRes = false;
     private File pendingLsfgDll;
     private String pendingFrameGenBackend = FrameGenManager.BACKEND_LSFG_NATIVE;
     private float pendingFrameGenRefreshHz;
@@ -143,6 +146,20 @@ public class VulkanXServerView extends XServerRendererView implements SurfaceHol
                                                    int multiplier, float flowScale, float refreshHz);
     private native void nativeSetWinFgTuning(long handle, int model, int perfPreset);
     private native float nativeGetPresentedFps(long handle);
+    private native void nativeSetFrameGenQuality(long handle, int preset, boolean fullRes);
+
+    public void setFrameGenQuality(int preset, boolean fullRes) {
+        pendingFgQuality = Math.max(0, Math.min(2, preset));
+        pendingFgFullRes = fullRes;
+        queueEvent(() -> {
+            synchronized (lock) {
+                if (nativeHandle != 0) {
+                    nativeSetFrameGenQuality(nativeHandle, pendingFgQuality, pendingFgFullRes);
+                    nativeSetWinFgTuning(nativeHandle, 3, pendingFgQuality);
+                }
+            }
+        });
+    }
 
     /** Panel FPS with generated frames, or 0 when frame gen is off. */
     public float getPresentedFps() {
@@ -698,6 +715,7 @@ public class VulkanXServerView extends XServerRendererView implements SurfaceHol
 
     // Runs on an existing worker, under lock; cache translation never blocks the UI.
     private void applyFrameGenNative() {
+        nativeSetFrameGenQuality(nativeHandle, pendingFgQuality, pendingFgFullRes);
         if (FrameGenManager.isWfg(pendingFrameGenBackend)) {
             // WFG: no DLL, no cache. The target rate travels in the flowScale slot.
             float hz = pendingFrameGenRefreshHz > 0f ? pendingFrameGenRefreshHz
@@ -726,7 +744,7 @@ public class VulkanXServerView extends XServerRendererView implements SurfaceHol
         }
         float refreshHz = pendingFrameGenRefreshHz > 0f ? pendingFrameGenRefreshHz
                 : getDisplay() != null ? getDisplay().getRefreshRate() : 0f;
-        if (winFg) nativeSetWinFgTuning(nativeHandle, 3, 2);
+        if (winFg) nativeSetWinFgTuning(nativeHandle, 3, pendingFgQuality);
         // LSFG with a fixed output rate: the native side reads 100 + target fps.
         int lsfgTarget = FrameGenManager.isLsfgTarget(pendingFrameGenBackend)
                 ? FrameGenManager.targetFps(pendingFrameGenBackend) : 0;

@@ -461,6 +461,9 @@ public:
     std::atomic<int> fgWfgTarget_{0};
     // LSFG target output rate (WinNative-style fixed rate); 0 = plain multiplier.
     std::atomic<int> fgLsfgTarget_{0};
+    // Gato626: generate at panel resolution instead of the game's render height.
+    std::atomic<bool> fgFullRes_{false};
+    void setFrameGenQuality(int preset, bool fullRes);
     std::atomic<int> fgEngineKind_{0};     // 0 = LSFG, 1 = Win-FG, 2 = WFG
     std::atomic<int> fgModel_{3};
     std::atomic<int> fgPerfPreset_{2};

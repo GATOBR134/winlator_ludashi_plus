@@ -226,6 +226,14 @@ void VulkanRendererContext::setFrameGenEngine(int kind) {
     fgConfigDirty_.store(true, std::memory_order_relaxed);
 }
 
+void VulkanRendererContext::setFrameGenQuality(int preset, bool fullRes) {
+    // 0 = quality, 1 = balanced, 2 = performance (same scale as Win-FG's preset).
+    fgPerfPreset_.store(std::clamp(preset, 0, 2), std::memory_order_relaxed);
+    const bool was = fgFullRes_.exchange(fullRes, std::memory_order_relaxed);
+    if (was != fullRes) fbResized.store(true);   // composite ring is sized from this
+    fgConfigDirty_.store(true, std::memory_order_relaxed);
+}
+
 void VulkanRendererContext::setWinFgTuning(int model, int perfPreset) {
     fgModel_.store(model, std::memory_order_relaxed);
     fgPerfPreset_.store(perfPreset, std::memory_order_relaxed);
@@ -395,6 +403,9 @@ void VulkanRendererContext::compositeExtentFor(uint32_t& w, uint32_t& h) const {
     // Win-FG remains panel-sized; LSFG follows the real X/render height while
     // keeping the panel aspect so the final blit cannot stretch the image.
     if (fgEngineKind_.load(std::memory_order_relaxed) == 1) return;
+    // "Full resolution" option: generate on the panel-sized image (sharper,
+    // costs more GPU time).
+    if (fgFullRes_.load(std::memory_order_relaxed)) return;
     const lsfg::CaptureExtent capture = lsfg::captureExtent(w, h, containerHeight);
     w = capture.width;
     h = capture.height;

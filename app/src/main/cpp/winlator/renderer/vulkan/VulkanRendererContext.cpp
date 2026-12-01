@@ -1212,7 +1212,12 @@ void VulkanRendererContext::renderFrame() {
             if (fgConfigDirty_.exchange(false, std::memory_order_relaxed)) {
                 const float hz = fgRefreshHz_.load(std::memory_order_relaxed);
                 const int target = fgWfgTarget_.load(std::memory_order_relaxed);
-                wfgEngine_->configure(wfg::kMinSideFast, target > 0 ? (uint32_t)target : 0u,
+                const int preset = fgPerfPreset_.load(std::memory_order_relaxed);
+                // Flow resolution on the short side: 360 quality, 252 balanced
+                // (WinNative "Balance"), 180 performance (WinNative "Fast").
+                const uint32_t minSide = preset <= 0 ? 360u : preset == 1 ? wfg::kMinSideBalance
+                                                                          : wfg::kMinSideFast;
+                wfgEngine_->configure(minSide, target > 0 ? (uint32_t)target : 0u,
                                       hz > 1.0f ? hz : 60.0f);
                 RLOG("wfg-native: target %d fps, display %.1f Hz", target, hz);
             }

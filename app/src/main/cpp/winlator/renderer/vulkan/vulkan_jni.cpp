@@ -16,6 +16,13 @@ Java_com_winlator_cmod_widget_VulkanXServerView_nativeSetWinFgTuning(
     if (ctx) ctx->setWinFgTuning((int)model, (int)perfPreset);
 }
 
+extern "C" JNIEXPORT void JNICALL
+Java_com_winlator_cmod_widget_VulkanXServerView_nativeSetFrameGenQuality(
+    JNIEnv*, jobject, jlong handle, jint preset, jboolean fullRes) {
+    auto* ctx = reinterpret_cast<VulkanRendererContext*>(handle);
+    if (ctx) ctx->setFrameGenQuality((int)preset, fullRes == JNI_TRUE);
+}
+
 // Frames per second that actually reach the panel, generated ones included.
 // 0 when frame generation is not armed (the HUD then shows the game's own rate).
 extern "C" JNIEXPORT jfloat JNICALL

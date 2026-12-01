@@ -38,6 +38,7 @@ import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.Spinner;
+import android.widget.SeekBar;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -174,6 +175,28 @@ public class XServerDisplayActivity extends AppCompatActivity {
     private int activeFrameGenMultiplier;
     private float activeFrameGenFlowScale = 0.80f;
     private File activeFrameGenDll;
+    // Gato626: in-game frame gen quality and RAM cleaner.
+    private com.winlator.cmod.core.RamCleaner ramCleaner;
+
+    private String sessionExtra(String key, String fallback) {
+        String base = container != null ? container.getExtra(key, fallback) : fallback;
+        return shortcut != null ? shortcut.getExtra(key, base) : base;
+    }
+
+    private void saveSessionExtra(String key, String value) {
+        if (shortcut != null) {
+            shortcut.putExtra(key, value);
+            shortcut.saveData();
+        } else if (container != null) {
+            container.putExtra(key, value);
+            container.saveData();
+        }
+    }
+
+    private int sessionExtraInt(String key, int fallback) {
+        try { return Integer.parseInt(sessionExtra(key, String.valueOf(fallback))); }
+        catch (Exception e) { return fallback; }
+    }
     private int requestedFpsLimit;
     private FpsLimiterControl fpsLimiterControl;
     private String graphicsDriver = Container.DEFAULT_GRAPHICS_DRIVER;
@@ -1088,6 +1111,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
+        if (ramCleaner != null) ramCleaner.stop();
         runtimeStatusProbeStopped = true;
         if (taskManagerSidebar != null) taskManagerSidebar.stop();
         super.onDestroy();
@@ -1523,10 +1547,14 @@ public class XServerDisplayActivity extends AppCompatActivity {
             activeFrameGenDll = dll;
             activeFrameGenFlowScale = flowScale;
             ((VulkanXServerView) renderer).setFrameGenStatusListener(this::updateFrameGenUi);
+            ((VulkanXServerView) renderer).setFrameGenQuality(sessionExtraInt("fgQuality", 1),
+                    "1".equals(sessionExtra("fgFullRes", "0")));
             ((VulkanXServerView) renderer).setFrameGenNative(frameGenBackend, dll, multiplier, flowScale);
         } else if (multiplier >= 2) {
             Toast.makeText(this, "Frame generation can't run: set Renderer to Vulkan, then relaunch the game.", Toast.LENGTH_LONG).show();
         }
+        // Gato626: RAM cleaner runs for every renderer; the sidebar only changes its profile.
+        setupSidebarRamCleaner();
 
         if (renderer instanceof VulkanXServerView) {
             VulkanXServerView vkRenderer = (VulkanXServerView) renderer;
@@ -2465,6 +2493,9 @@ public class XServerDisplayActivity extends AppCompatActivity {
             @Override public void onNothingSelected(AdapterView<?> parent) {}
         });
 
+        setupSidebarFrameGenQuality();
+        setupSidebarRamCleaner();
+
         Switch auto = findViewById(R.id.SWFrameGenAuto);
         if (auto != null) {
             auto.setChecked(frameGenAutoRefresh());
@@ -2499,6 +2530,89 @@ public class XServerDisplayActivity extends AppCompatActivity {
             if (fit >= 2) spinner.setSelection(fit);
         });
         updateFrameGenUi();
+    }
+
+    private void setupSidebarFrameGenQuality() {
+        final VulkanXServerView vk = xServerView instanceof VulkanXServerView ? (VulkanXServerView) xServerView : null;
+        Spinner quality = findViewById(R.id.SPFrameGenQuality);
+        Switch fullRes = findViewById(R.id.SWFrameGenFullRes);
+        if (quality != null) {
+            ArrayAdapter<String> a = createSidebarSpinnerAdapter(
+                    new String[]{"Qualidade", "Equilibrado", "Desempenho"});
+            a.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+            quality.setAdapter(a);
+            quality.setSelection(Math.max(0, Math.min(2, sessionExtraInt("fgQuality", 1))), false);
+            quality.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+                @Override public void onItemSelected(AdapterView<?> p, View v, int position, long id) {
+                    if (position == sessionExtraInt("fgQuality", 1)) return;
+                    saveSessionExtra("fgQuality", String.valueOf(position));
+                    if (vk != null) vk.setFrameGenQuality(position, fullRes != null && fullRes.isChecked());
+                }
+                @Override public void onNothingSelected(AdapterView<?> p) {}
+            });
+        }
+        if (fullRes != null) {
+            fullRes.setChecked("1".equals(sessionExtra("fgFullRes", "0")));
+            fullRes.setOnCheckedChangeListener((b, checked) -> {
+                saveSessionExtra("fgFullRes", checked ? "1" : "0");
+                if (vk != null) vk.setFrameGenQuality(sessionExtraInt("fgQuality", 1), checked);
+            });
+        }
+        SeekBar flow = findViewById(R.id.SBFrameGenFlow);
+        TextView flowValue = findViewById(R.id.TVFrameGenFlowValue);
+        if (flow != null) {
+            int pct = Math.round(activeFrameGenFlowScale * 100f);
+            flow.setProgress(Math.max(0, Math.min(75, pct - 25)));
+            if (flowValue != null) flowValue.setText(pct + "%");
+            flow.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                @Override public void onProgressChanged(SeekBar s, int progress, boolean fromUser) {
+                    if (flowValue != null) flowValue.setText((progress + 25) + "%");
+                }
+                @Override public void onStartTrackingTouch(SeekBar s) {}
+                @Override public void onStopTrackingTouch(SeekBar s) {
+                    activeFrameGenFlowScale = (s.getProgress() + 25) / 100f;
+                    if (shortcut != null) {
+                        shortcut.setLsfgFlowScale(activeFrameGenFlowScale);
+                        shortcut.saveData();
+                    } else if (container != null) {
+                        container.setLsfgFlowScale(activeFrameGenFlowScale);
+                        container.saveData();
+                    }
+                    if (vk != null) vk.setFrameGenNative(activeFrameGenBackend, activeFrameGenDll,
+                            activeFrameGenMultiplier, activeFrameGenFlowScale);
+                }
+            });
+        }
+    }
+
+    private void setupSidebarRamCleaner() {
+        Spinner sp = findViewById(R.id.SPRamCleaner);
+        final TextView status = findViewById(R.id.TVRamCleanerStatus);
+        if (ramCleaner == null) {
+            ramCleaner = new com.winlator.cmod.core.RamCleaner(this);
+            ramCleaner.setListener((freed, usage) -> {
+                String msg = "RAM: +" + (freed >> 20) + " MB liberados (agora " + usage + "%)";
+                TextView st = findViewById(R.id.TVRamCleanerStatus);
+                if (st != null) st.setText(msg);
+                Toast.makeText(this, msg, Toast.LENGTH_SHORT).show();
+            });
+            ramCleaner.setProfile(sessionExtraInt("ramCleanerProfile", 0));
+        }
+        if (sp == null) return;
+        ArrayAdapter<String> a = createSidebarSpinnerAdapter(com.winlator.cmod.core.RamCleaner.PROFILE_LABELS);
+        a.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        sp.setAdapter(a);
+        sp.setSelection(ramCleaner.getProfile(), false);
+        sp.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> p, View v, int position, long id) {
+                if (position == ramCleaner.getProfile()) return;
+                ramCleaner.setProfile(position);
+                saveSessionExtra("ramCleanerProfile", String.valueOf(position));
+                if (status != null) status.setText(position == 0 ? "Desligado."
+                        : "Ativo. RAM agora: " + com.winlator.cmod.core.RamCleaner.usagePercent() + "%");
+            }
+            @Override public void onNothingSelected(AdapterView<?> p) {}
+        });
     }
 
     private void setActiveFrameGeneration(String backend, int multiplier) {
