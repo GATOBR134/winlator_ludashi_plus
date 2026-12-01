@@ -35,7 +35,7 @@ public final class RamCleaner {
     private static final long COOLDOWN_MS = 30_000;
     private static final long SATURATION_BACKOFF_MS = 180_000;
     private static final long ESSENTIAL_OS_BYTES = 700L << 20;   // system_server, SurfaceFlinger...
-    private static final long MIN_RECLAIMABLE_BYTES = 300L << 20;
+    private static final long MIN_RECLAIMABLE_BYTES = 150L << 20;
     private static final long MAX_PULSE_BYTES = 1536L << 20;
 
     private static native boolean nativePressure(long targetBytes, int chunkSleepMs, int holdMs);
@@ -44,7 +44,11 @@ public final class RamCleaner {
         System.loadLibrary("winlator");
     }
 
-    public interface Listener { void onCleaned(long freedBytes, int usagePercent); }
+    public interface Listener {
+        void onCleaned(long freedBytes, int usagePercent);
+        /** Over the threshold but nothing was done; {@code reason} is shown in the sidebar. */
+        default void onSkipped(String reason) {}
+    }
 
     private final Context context;
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -109,10 +113,14 @@ public final class RamCleaner {
 
             // Memory that is not ours (app + Wine/box64 processes). On Android only our own
             // processes are readable in /proc, so their RSS sum is "us".
-            long ours = ownRssBytes();
+            long ours = ownMemoryBytes();
             long reclaimable = (total - avail) - ours - ESSENTIAL_OS_BYTES;
             if (reclaimable < MIN_RECLAIMABLE_BYTES) {
                 Log.d(TAG, "RAM " + usage + "% but it is the game's own memory; not pulsing");
+                skipped(String.format(Locale.US,
+                        "RAM %d%%: quase toda do jogo (%d MB), outros apps j\u00e1 est\u00e3o no m\u00ednimo.",
+                        usage, ours >> 20));
+                lastPulseMs = now - COOLDOWN_MS / 2;   // re-check in ~15 s, not every 2 s
                 return;
             }
 
@@ -120,7 +128,10 @@ public final class RamCleaner {
             long target = (long) (total * INTENSITY[p]);
             target = Math.min(target, Math.min(reclaimable, MAX_PULSE_BYTES));
             target = Math.min(target, avail - floor);
-            if (target < (64L << 20)) return;
+            if (target < (64L << 20)) {
+                skipped("RAM " + usage + "%: pouca RAM livre pra limpar com seguran\u00e7a.");
+                return;
+            }
 
             lastPulseMs = now;
             pulse(target, usage);
@@ -144,6 +155,7 @@ public final class RamCleaner {
                     backoffUntilMs = System.currentTimeMillis() + SATURATION_BACKOFF_MS;
                     emptyPulses = 0;
                     Log.i(TAG, "nothing left to free; pausing 3 min");
+                    skipped("Nada mais pra liberar agora; tenta de novo em 3 min.");
                 }
                 return;
             }
@@ -159,6 +171,46 @@ public final class RamCleaner {
         } finally {
             busy.set(false);
         }
+    }
+
+    private void skipped(String reason) {
+        Listener l = listener;
+        if (l != null) ui.post(() -> l.onSkipped(reason));
+    }
+
+    /**
+     * Memory used by the app and the game (Wine/box64/FEX processes). PSS from smaps_rollup
+     * splits shared pages between the processes that map them; plain RSS counted every shared
+     * library and buffer once per Wine process and made the game look far bigger than it is,
+     * which kept the cleaner from ever acting. Falls back to RSS when smaps_rollup is missing.
+     */
+    private static long ownMemoryBytes() {
+        long sum = 0;
+        File[] procs = new File("/proc").listFiles();
+        if (procs == null) return 0;
+        for (File f : procs) {
+            String name = f.getName();
+            if (name.isEmpty() || !Character.isDigit(name.charAt(0))) continue;
+            long pss = readPssKb(new File(f, "smaps_rollup"));
+            if (pss >= 0) { sum += pss << 10; continue; }
+            try (BufferedReader r = new BufferedReader(new FileReader(new File(f, "statm")))) {
+                String line = r.readLine();
+                if (line == null) continue;
+                String[] parts = line.trim().split("\\s+");
+                if (parts.length >= 2) sum += Long.parseLong(parts[1]) * 4096L;
+            } catch (Exception ignored) {}
+        }
+        return sum;
+    }
+
+    private static long readPssKb(File smapsRollup) {
+        try (BufferedReader r = new BufferedReader(new FileReader(smapsRollup))) {
+            String line;
+            while ((line = r.readLine()) != null) {
+                if (line.startsWith("Pss:")) return kb(line);
+            }
+        } catch (Exception ignored) {}
+        return -1;
     }
 
     /** {MemTotal, MemAvailable} in bytes. */
@@ -185,22 +237,4 @@ public final class RamCleaner {
         }
     }
 
-    private static long ownRssBytes() {
-        long sum = 0;
-        File[] procs = new File("/proc").listFiles();
-        if (procs == null) return 0;
-        for (File f : procs) {
-            String name = f.getName();
-            if (name.isEmpty() || !Character.isDigit(name.charAt(0))) continue;
-            try (BufferedReader r = new BufferedReader(new FileReader(new File(f, "statm")))) {
-                String line = r.readLine();
-                if (line == null) continue;
-                String[] parts = line.trim().split("\\s+");
-                if (parts.length >= 2) sum += Long.parseLong(parts[1]) * 4096L;
-            } catch (Exception ignored) {
-                // not ours (hidepid) or already gone
-            }
-        }
-        return sum;
-    }
 }

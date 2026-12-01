@@ -2603,11 +2603,17 @@ public class XServerDisplayActivity extends AppCompatActivity {
         final TextView status = findViewById(R.id.TVRamCleanerStatus);
         if (ramCleaner == null) {
             ramCleaner = new com.winlator.cmod.core.RamCleaner(this);
-            ramCleaner.setListener((freed, usage) -> {
-                String msg = "RAM: +" + (freed >> 20) + " MB liberados (agora " + usage + "%)";
-                TextView st = findViewById(R.id.TVRamCleanerStatus);
-                if (st != null) st.setText(msg);
-                Toast.makeText(this, msg, Toast.LENGTH_SHORT).show();
+            ramCleaner.setListener(new com.winlator.cmod.core.RamCleaner.Listener() {
+                @Override public void onCleaned(long freed, int usage) {
+                    String msg = "RAM: +" + (freed >> 20) + " MB liberados (agora " + usage + "%)";
+                    TextView st = findViewById(R.id.TVRamCleanerStatus);
+                    if (st != null) st.setText(msg);
+                    Toast.makeText(XServerDisplayActivity.this, msg, Toast.LENGTH_SHORT).show();
+                }
+                @Override public void onSkipped(String reason) {
+                    TextView st = findViewById(R.id.TVRamCleanerStatus);
+                    if (st != null) st.setText(reason);
+                }
             });
             ramCleaner.setProfile(sessionExtraInt("ramCleanerProfile", 0));
         }
