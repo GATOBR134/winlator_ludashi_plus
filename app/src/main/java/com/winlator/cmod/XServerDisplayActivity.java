@@ -38,7 +38,6 @@ import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.Spinner;
-import android.widget.SeekBar;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -2558,18 +2557,18 @@ public class XServerDisplayActivity extends AppCompatActivity {
                 if (vk != null) vk.setFrameGenQuality(sessionExtraInt("fgQuality", 1), checked);
             });
         }
-        SeekBar flow = findViewById(R.id.SBFrameGenFlow);
+        android.widget.SeekBar flow = findViewById(R.id.SBFrameGenFlow);
         TextView flowValue = findViewById(R.id.TVFrameGenFlowValue);
         if (flow != null) {
             int pct = Math.round(activeFrameGenFlowScale * 100f);
             flow.setProgress(Math.max(0, Math.min(75, pct - 25)));
             if (flowValue != null) flowValue.setText(pct + "%");
-            flow.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-                @Override public void onProgressChanged(SeekBar s, int progress, boolean fromUser) {
+            flow.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+                @Override public void onProgressChanged(android.widget.SeekBar s, int progress, boolean fromUser) {
                     if (flowValue != null) flowValue.setText((progress + 25) + "%");
                 }
-                @Override public void onStartTrackingTouch(SeekBar s) {}
-                @Override public void onStopTrackingTouch(SeekBar s) {
+                @Override public void onStartTrackingTouch(android.widget.SeekBar s) {}
+                @Override public void onStopTrackingTouch(android.widget.SeekBar s) {
                     activeFrameGenFlowScale = (s.getProgress() + 25) / 100f;
                     if (shortcut != null) {
                         shortcut.setLsfgFlowScale(activeFrameGenFlowScale);
