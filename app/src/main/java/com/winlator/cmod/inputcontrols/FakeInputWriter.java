@@ -66,6 +66,22 @@ public class FakeInputWriter {
     private int prevHatX, prevHatY;
     private boolean hasChanges = false;
 
+    // Gato626: input lag fix. Every touch move used to append a full set of stick events
+    // to the fake evdev file. The guest reads that file at its own pace, so when the game
+    // or the CPU is busy it falls behind and replays stale stick positions for up to a
+    // second ("the character keeps turning after I let go"). Stick-only updates are now
+    // limited to one write per STICK_INTERVAL_NS and tiny jitter is ignored; buttons,
+    // d-pad, triggers and a stick returning to centre are always written immediately.
+    private static final long STICK_INTERVAL_NS = 8_000_000L;   // 125 Hz
+    private static final int STICK_DEADBAND = 300;              // ~1% of the axis
+    private long lastStickWriteNs = 0;
+
+    private static boolean stickMoved(int now, int prev) {
+        if (now == prev) return false;
+        if (now == 0) return true;                               // back to centre: always
+        return Math.abs(now - prev) >= STICK_DEADBAND;
+    }
+
     public FakeInputWriter(String fakeInputPath, int slot) {
         this.eventFile = new File(fakeInputPath, "event" + slot);
         this.buffer = ByteBuffer.allocateDirect(BUFFER_SIZE);
@@ -240,6 +256,20 @@ public class FakeInputWriter {
         int ly = (int) (state.thumbLY * 32767);
         int rx = (int) (state.thumbRX * 32767);
         int ry = (int) (state.thumbRY * 32767);
+
+        final boolean buttonsChanged = hasChanges;
+        final boolean centring = (lx == 0 && prevThumbLX != 0) || (ly == 0 && prevThumbLY != 0)
+                || (rx == 0 && prevThumbRX != 0) || (ry == 0 && prevThumbRY != 0);
+        final long nowNs = System.nanoTime();
+        final boolean stickDue = buttonsChanged || centring
+                || nowNs - lastStickWriteNs >= STICK_INTERVAL_NS;
+        if (!stickDue || (!stickMoved(lx, prevThumbLX) && !stickMoved(ly, prevThumbLY)
+                && !stickMoved(rx, prevThumbRX) && !stickMoved(ry, prevThumbRY))) {
+            // Skip this stick update; the next call writes the latest position.
+            lx = prevThumbLX; ly = prevThumbLY; rx = prevThumbRX; ry = prevThumbRY;
+        } else {
+            lastStickWriteNs = nowNs;
+        }
 
         if (lx != prevThumbLX) {
             prevThumbLX = lx;
